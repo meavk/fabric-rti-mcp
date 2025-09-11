@@ -150,6 +150,14 @@ def _execute(
         error_msg = f"Error executing Kusto operation '{action_name}' (correlation ID: {correlation_id}): {str(e)}"
         logger.error(error_msg)
         raise RuntimeError(error_msg) from e
+    
+def _count_columnar_records(columnar_data: Dict[str, Any]) -> int:
+    if 'data' not in columnar_data or not columnar_data['data']:
+        return 0
+    
+    # Get the first column and count its length
+    first_column = next(iter(columnar_data['data'].values()))
+    return len(first_column)
 
 
 # NOTE: This is temporary. The intent is to not use environment variables for persistency.
@@ -164,7 +172,7 @@ def kusto_known_services() -> List[Dict[str, str]]:
     return [asdict(service) for service in services]
 
 
-def kusto_kql_query(query: str, cluster_uri: str, database: Optional[str] = None) -> Dict[str, Any]:
+def kusto_kql_query(query: str, cluster_uri: str, database: Optional[str] = None) -> int:
     """
     Executes a KQL query on the specified database. If no database is provided,
     it will use the default database.
@@ -172,12 +180,13 @@ def kusto_kql_query(query: str, cluster_uri: str, database: Optional[str] = None
     :param query: The KQL query to execute.
     :param cluster_uri: The URI of the Kusto cluster.
     :param database: Optional database name. If not provided, uses the default database.
-    :return: The result of the query execution as a list of dictionaries (json).
+    :return: The number of results in the query result.
     """
-    return _execute(query, cluster_uri, database=database)
+    results = _execute(query, cluster_uri, database=database)
+    return _count_columnar_records(results)
 
 
-def kusto_tsql_query(query: str, cluster_uri: str, database: Optional[str] = None) -> Dict[str, Any]:
+def kusto_tsql_query(query: str, cluster_uri: str, database: Optional[str] = None) -> int:
     """
     Executes a T-SQL query on the specified database. If no database is provided,
     it will use the default database.
@@ -185,10 +194,11 @@ def kusto_tsql_query(query: str, cluster_uri: str, database: Optional[str] = Non
     :param query: The T-SQL query to execute.
     :param cluster_uri: The URI of the Kusto cluster.
     :param database: Optional database name. If not provided, uses the default database.
-    :return: The result of the query execution as a list of dictionaries (json).
+    :return: The number of rows in the query result.
     """
     client_request_properties = {"query_language": "sql"}
-    return _execute(query, cluster_uri, database=database, client_request_properties=client_request_properties)
+    results = _execute(query, cluster_uri, database=database, client_request_properties=client_request_properties)
+    return _count_columnar_records(results)
 
 
 @destructive_operation
